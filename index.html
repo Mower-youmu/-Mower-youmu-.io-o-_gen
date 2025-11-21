@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>O!風ジェネレーター</title>
+    <style>
+        /* アップロードされたフォントを定義 */
+        @font-face {
+            font-family: 'AllerBd';
+            src: url('Aller_Bd.ttf') format('truetype');
+            font-weight: normal;
+            font-style: normal;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f9;
+        }
+
+        /* コントロールパネルのスタイル */
+        #controls {
+            padding: 20px;
+            margin-bottom: 20px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="text"], input[type="color"] {
+            /* 入力文字にカスタムフォントを適用 */
+            font-family: 'AllerBd', sans-serif;
+            
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        input[type="color"] {
+            height: 40px;
+            width: 80px;
+            padding: 0;
+            cursor: pointer;
+        }
+        button {
+            /* ボタンのテキストにもカスタムフォントを適用 */
+            font-family: 'AllerBd', sans-serif;
+
+            background-color: #007bff;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        /* プレビューエリアのスタイル */
+        #previewContainer {
+            /* 最大幅を制限し、画面幅に合わせて伸縮可能にする */
+            max-width: 100%; /* 親要素の幅を超えないようにする */
+            width: 600px; /* PCでの表示サイズの上限を設定（必要に応じて調整） */
+            margin: 0 auto 20px; /* 中央揃えにする */
+            display: block; /* 中央揃えのためにblockに変更 */
+
+            border: 1px solid #ccc;
+            background-color: #fff;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        /* キャンバス自体をレスポンシブにする */
+        #previewCanvas {
+            /* 親要素の幅に合わせてキャンバスの幅を100%にする */
+            width: 100%;
+            /* 高さは自動調整し、元の画像のアスペクト比を維持する */
+            height: auto;
+            display: block; /* 描画品質を保つためにブロック要素にする */
+        }
+        
+    </style>
+</head>
+<body>
+
+    <h1>O!風ジェネレーター</h1>
+
+    <div id="controls">
+        <div class="control-group">
+            <label for="textInput">文字列:</label>
+            <input type="text" id="textInput" value="osu!" maxlength="20">
+        </div>
+        <div class="control-group">
+            <label for="colorPicker">文字色</label>
+            <input type="color" id="colorPicker" value="#FFFFFF">
+        </div>
+        <button onclick="drawCanvas()">プレビューを更新</button>
+    </div>
+
+    <hr>
+
+    <h2>プレビュー</h2>
+    <div id="previewContainer">
+        <canvas id="previewCanvas"></canvas>
+    </div>
+
+    <hr>
+
+    <div class="control-group">
+        <button onclick="downloadImage()">画像をダウンロード (PNG)</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('previewCanvas');
+        const ctx = canvas.getContext('2d');
+        const textInput = document.getElementById('textInput');
+        const colorPicker = document.getElementById('colorPicker');
+
+        // 背景画像の設定
+        const BG_IMAGE_URL = 'o!_blanc.svg';
+        const bgImage = new Image();
+        bgImage.crossOrigin = "Anonymous"; 
+        bgImage.src = BG_IMAGE_URL;
+
+        // 描画解像度の定義
+        // SVGのネイティブサイズが小さい場合に備え、高解像度を強制する固定値 (例: 2048px)
+        const HIGH_RES = 2048; 
+
+        // ロゴの「円形部分」のサイズと位置を推定
+        const LOGO_CENTER_RATIO = 0.65; // 画像の小さい方の辺の65%をロゴの直径と推定
+
+        bgImage.onload = () => {
+            // 初回ロード時、Canvasの解像度を強制的に高く設定
+            if (bgImage.naturalWidth > 0 && bgImage.naturalHeight > 0) {
+                canvas.width = HIGH_RES;
+                // アスペクト比を維持して高さを設定
+                canvas.height = HIGH_RES * (bgImage.naturalHeight / bgImage.naturalWidth);
+            } else {
+                // SVGにサイズ情報がない場合のフォールバック
+                canvas.width = 600; 
+                canvas.height = 600;
+            }
+            drawCanvas(); 
+        };
+        
+        // テキストのサイズを自動調整して描画する関数
+        function drawCanvas() {
+            if (!bgImage.complete) {
+                console.error("Background image is not loaded yet.");
+                return;
+            }
+
+            // 描画の度に内部解像度を強制的に高解像度に設定し直す (荒れ防止)
+            if (bgImage.naturalWidth > 0 && bgImage.naturalHeight > 0) {
+                canvas.width = HIGH_RES;
+                canvas.height = HIGH_RES * (bgImage.naturalHeight / bgImage.naturalWidth);
+            } else {
+                canvas.width = 600; 
+                canvas.height = 600;
+            }
+
+            // 1. **キャンバスをクリアし、描画品質を設定**
+            ctx.clearRect(0, 0, canvas.width, canvas.height); 
+            ctx.imageSmoothingEnabled = true; // スムージングを有効にする
+            ctx.imageSmoothingQuality = 'high'; // 最高品質に設定
+
+            // 2. **背景画像を描画**
+            ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+
+            // 3. **テキストの描画準備**
+            const text = textInput.value; 
+            ctx.fillStyle = colorPicker.value;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = `10px 'AllerBd', sans-serif`; 
+
+            // 4. **ロゴのサイズに基づいた最大領域の計算**
+            const minSide = Math.min(canvas.width, canvas.height);
+            const maxTextWidth = minSide * LOGO_CENTER_RATIO;
+            const maxTextHeight = minSide * LOGO_CENTER_RATIO;
+            
+            let fontSize = 10;
+            let textMetrics;
+
+            // 5. **フォントサイズの自動調整**
+            while (true) {
+                fontSize += 2;
+                ctx.font = `${fontSize}px 'AllerBd', sans-serif`;
+                textMetrics = ctx.measureText(text);
+                
+                const textHeight = fontSize * 1.2; 
+
+                if (textMetrics.width > maxTextWidth || textHeight > maxTextHeight) {
+                    fontSize -= 2; 
+                    ctx.font = `${fontSize}px 'AllerBd', sans-serif`;
+                    break;
+                }
+                
+                if (fontSize > 500) break;
+            }
+
+            // 6. **中央位置にテキストを描画**
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            ctx.fillText(text, centerX, centerY);
+        }
+
+        // ダウンロード機能
+        function downloadImage() {
+            // 1. 一時キャンバスを作成
+            const tempCanvas = document.createElement('canvas');
+            
+            // ダウンロード時もネイティブ解像度を適用
+            if (bgImage.naturalWidth > 0 && bgImage.naturalHeight > 0) {
+                tempCanvas.width = HIGH_RES;
+                tempCanvas.height = HIGH_RES * (bgImage.naturalHeight / bgImage.naturalWidth);
+            } else {
+                tempCanvas.width = 600; 
+                tempCanvas.height = 600;
+            }
+
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            // 2. **背景透過のため、クリア (透明)**
+            tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+            
+            // 描画品質を設定
+            tempCtx.imageSmoothingEnabled = true; 
+            tempCtx.imageSmoothingQuality = 'high';
+
+            // 3. 背景画像をフルサイズで描画
+            tempCtx.drawImage(bgImage, 0, 0, tempCanvas.width, tempCanvas.height);
+            
+            // 4. **テキストを再描画（プレビューと同じ設定）**
+            const text = textInput.value;
+            tempCtx.fillStyle = colorPicker.value;
+            tempCtx.textAlign = 'center';
+            tempCtx.textBaseline = 'middle';
+            
+            // プレビューで確定したフォントサイズを再計算 
+            const minSide = Math.min(tempCanvas.width, tempCanvas.height);
+            const maxTextWidth = minSide * LOGO_CENTER_RATIO;
+            const maxTextHeight = minSide * LOGO_CENTER_RATIO;
+            
+            let fontSize = 10;
+            let textMetrics;
+            while (true) {
+                fontSize += 2;
+                tempCtx.font = `${fontSize}px 'AllerBd', sans-serif`;
+                textMetrics = tempCtx.measureText(text);
+                const textHeight = fontSize * 1.2;
+                if (textMetrics.width > maxTextWidth || textHeight > maxTextHeight) {
+                    fontSize -= 2;
+                    tempCtx.font = `${fontSize}px 'AllerBd', sans-serif`;
+                    break;
+                }
+                if (fontSize > 500) break;
+            }
+            
+            const centerX = tempCanvas.width / 2;
+            const centerY = tempCanvas.height / 2;
+            tempCtx.fillText(text, centerX, centerY);
+
+            // 5. ダウンロード
+            const imageURL = tempCanvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = `o!gen_${textInput.value}.png`;
+            link.href = imageURL;
+            link.click();
+        }
+
+        // 入力値変更時に自動でプレビューを更新
+        textInput.addEventListener('input', drawCanvas);
+        colorPicker.addEventListener('input', drawCanvas);
+
+        // ウィンドウサイズが変更されたらプレビューを再描画する処理
+        window.addEventListener('resize', drawCanvas);
+    </script>
+</body>
+</html>
